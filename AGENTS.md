@@ -129,3 +129,17 @@ Use a workflow only when the user explicitly names it; otherwise follow the norm
 - Run `git diff --check` before committing.
 - Report any check that could not run and distinguish new failures from failures already present on the base branch.
 - For Docker or deployment changes, validate the rendered Compose configuration with `docker compose --env-file deploy/.env.example -f deploy/docker-compose.yml config` when Docker is available.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as local markdown under `.scratch/<feature-slug>/`; see `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical triage roles map 1:1 to identically named labels; see `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the repo root plus `docs/adr/`; see `docs/agents/domain.md`.
