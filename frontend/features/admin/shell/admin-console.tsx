@@ -33,6 +33,7 @@ import { currentOAuthReturnURL, LoginView, ResetPasswordView } from "../shared/a
 import { ConfirmDialog, providerTypeOptionsFromData } from "../shared/ui";
 import { APIKeyAccessDialogs } from "../shared/api-key-access";
 import { PageHeader, Sidebar, StatusStack, TopNav } from "./navigation-ui";
+import { useAPIKeyList } from "./use-api-key-list";
 import { ResponsiveVersionStatus } from "./version-status";
 import { AuditView } from "../views/audit";
 import { CrudView, ReportsView } from "../views/crud-projects";
@@ -112,6 +113,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
   const [themeOverridesLoaded, setThemeOverridesLoaded] = useState(false);
 
   const api = useMemo(() => ({ baseURL, adminToken }), [baseURL, adminToken]);
+  const keyList = useAPIKeyList({ api, activeView, adminToken, currentUser, query, dataKeys: data.keys, onError: setError });
   const activeConfig = resourceConfigFor(activeView);
   const activeMeta = activeConfig ?? standaloneViewMeta[activeView] ?? standaloneViewMeta.overview!;
   const simRegistry = useMemo(() => simRegistryFromPlugins(data.plugins), [data.plugins]);
@@ -831,12 +833,18 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
 
   const viewItems = activeConfig?.list(data) ?? [];
   const categoryItems = filterByModelCategory(activeConfig?.view, viewItems, modelCategoryFilter, data);
-  const filteredItems =
-    activeConfig?.view === "api-keys" ? filterAPIKeys(categoryItems as APIKey[], query) : filterRows(categoryItems, query);
+  const serverKeyPage = activeView === "api-keys" ? keyList.pageData : null;
+  const filteredItems = serverKeyPage
+    ? serverKeyPage.data
+    : activeConfig?.view === "api-keys"
+      ? filterAPIKeys(categoryItems as APIKey[], query)
+      : filterRows(categoryItems, query);
   const crudPagination = usePagination(filteredItems.length, `${activeView}:${modelCategoryFilter}:${query}`);
+  const effectivePagination = keyList.pagination ?? crudPagination;
+  const effectiveTotalItems = keyList.total ?? filteredItems.length;
   const pagedItems = useMemo(
-    () => filteredItems.slice(crudPagination.startIndex, crudPagination.endIndex),
-    [filteredItems, crudPagination.startIndex, crudPagination.endIndex],
+    () => (serverKeyPage ? serverKeyPage.data : filteredItems.slice(crudPagination.startIndex, crudPagination.endIndex)),
+    [serverKeyPage, filteredItems, crudPagination.startIndex, crudPagination.endIndex],
   );
   const workspaceProject = projectWorkspace?.projectID
     ? data.projects.find((project) => project.id === projectWorkspace.projectID)
@@ -1088,11 +1096,12 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
               user={currentUser}
               items={pagedItems}
               monitorItems={filteredItems}
-              totalItems={filteredItems.length}
+              totalItems={effectiveTotalItems}
               loading={loading}
               query={query}
               currentUser={currentUser}
-              pagination={crudPagination}
+              pagination={effectivePagination}
+              keyStatusFilter={activeView === "api-keys" ? { value: keyList.status, onChange: keyList.setStatus } : undefined}
               categoryFilter={modelCategoryFilter}
               onCategoryFilter={setModelCategoryFilter}
               onQuery={setQuery}

@@ -4,7 +4,7 @@ import { type AdminResource, type AdminUser, type AppData, type FieldConfig, typ
 import { findProject, ownerUserLabel, projectOwnerLabel, projectSelectOptions, projectTeamLabel } from "../domain/entities";
 import { keyWizardModelOptions, modelAvailabilitySummary } from "../domain/formatting";
 import { identityProviderDefaultGrantLabel, identityProviderIconLabel, identityProviderTypeLabel, splitList } from "../domain/labels";
-import { tx } from "../i18n/runtime";
+import { languageLocale, tx } from "../i18n/runtime";
 import { defaultFormValues } from "../resources/payloads";
 import { apiKeyConfig } from "../resources/project-key-config";
 import { identityProviderTemplateByKey, identityProviderTemplateHelp, identityProviderTemplatesFromData, inferIdentityProviderTemplateKey, loginIdentityProviderIconConfig, updateIdentityProviderFormValue } from "../shared/auth";
@@ -569,6 +569,7 @@ export function APIKeyWizardModal({
                 {renderField("monthly_tokens")}
                 {renderField("daily_cost_usd")}
                 {renderField("monthly_cost_usd")}
+                {renderField("expires_at")}
               </div>
             </section>
           ) : null}
@@ -586,6 +587,7 @@ export function APIKeyWizardModal({
                 <ReviewItem label="Key 名称" value={values.name || "-"} />
                 <ReviewItem label="模型范围" value={modelScope === "all" ? tx("全部可路由模型") : selectedModels.join(", ") || "-"} />
                 <ReviewItem label="IP 白名单" value={splitList(values.ip_allowlist).join(", ") || tx("不限")} />
+                <ReviewItem label="有效期" value={wizardExpiryText(values.expires_at)} />
                 <ReviewItem label="RPM" value={values.rate_limit_rpm || tx("继承上级")} />
                 <ReviewItem label="TPM" value={values.token_limit_tpm || tx("继承上级")} />
                 <ReviewItem label="最大并发" value={values.max_concurrency || "-"} />
@@ -672,4 +674,11 @@ export function UserImportModal({
       </form>
     </div>
   );
+}
+
+function wizardExpiryText(value: string | undefined) {
+  if (!value) return tx("永不过期");
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(languageLocale(), { dateStyle: "medium", timeStyle: "short" }).format(date);
 }

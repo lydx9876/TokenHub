@@ -506,6 +506,126 @@ func (s *GormStore) ListAPIKeys() []APIKey {
 	return publicKeys(items)
 }
 
+const (
+	defaultAPIKeyPageSize = 20
+	maxAPIKeyPageSize     = 100
+)
+
+type APIKeyQuery struct {
+	Status   string
+	Keyword  string
+	Page     int
+	PageSize int
+}
+
+type APIKeyPagination struct {
+	Page       int   `json:"page"`
+	PageSize   int   `json:"page_size"`
+	Total      int64 `json:"total"`
+	TotalPages int   `json:"total_pages"`
+}
+
+type APIKeyPage struct {
+	Data       []APIKey         `json:"data"`
+	Pagination APIKeyPagination `json:"pagination"`
+}
+
+// QueryAPIKeys filters and optionally paginates API keys. A zero PageSize
+// returns every matching key so callers that send no pagination parameters
+// keep the previous unbounded behavior.
+func (s *GormStore) QueryAPIKeys(query APIKeyQuery) (APIKeyPage, error) {
+	base := s.criticalReadDatabase().Model(&APIKey{})
+	if status := strings.TrimSpace(query.Status); status != "" && status != "all" {
+		base = base.Where("status = ?", status)
+	}
+	if keyword := strings.TrimSpace(query.Keyword); keyword != "" {
+		like := "%" + keyword + "%"
+		base = base.Where("name LIKE ? OR key_prefix LIKE ? OR id LIKE ?", like, like, like)
+	}
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return APIKeyPage{}, err
+	}
+	page, pageSize := query.Page, query.PageSize
+	if pageSize > 0 {
+		if page < 1 {
+			page = 1
+		}
+		if pageSize > maxAPIKeyPageSize {
+			pageSize = maxAPIKeyPageSize
+		}
+		base = base.Offset((page - 1) * pageSize).Limit(pageSize)
+	} else {
+		page, pageSize = 1, int(total)
+	}
+	var items []APIKey
+	if err := base.Order("created_at asc").Find(&items).Error; err != nil {
+		return APIKeyPage{}, err
+	}
+	return APIKeyPage{
+		Data: publicKeys(items),
+		Pagination: APIKeyPagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages(total, pageSize),
+		},
+	}, nil
+}
+
+// DisableExpiredAPIKeys flips active keys whose expiry has passed to disabled.
+// The update is conditional on the key still being active, so replicas racing
+// each other disable a key once; only the caller whose update took effect
+// receives it for auditing.
+func (s *GormStore) DisableExpiredAPIKeys(now time.Time) ([]APIKey, error) {
+	var candidates []APIKey
+	if err := s.criticalReadDatabase().
+		Where("status = ? AND expires_at IS NOT NULL AND expires_at <= ?", StatusActive, now.UTC()).
+		Order("created_at asc").
+		Find(&candidates).Error; err != nil {
+		return nil, err
+	}
+	disabled := make([]APIKey, 0, len(candidates))
+	for _, key := range candidates {
+		result := s.db.Model(&APIKey{}).
+			Where("id = ? AND status = ?", key.ID, StatusActive).
+			Update("status", StatusDisabled)
+		if result.Error != nil {
+			return disabled, result.Error
+		}
+		if result.RowsAffected == 1 {
+			disabled = append(disabled, publicKey(key))
+		}
+	}
+	return disabled, nil
+}
+
+func totalPages(total int64, pageSize int) int {
+	if pageSize <= 0 || total <= 0 {
+		return 0
+	}
+	return int((total + int64(pageSize) - 1) / int64(pageSize))
+}
+
+func paginateAPIKeys(keys []APIKey, page, pageSize int) ([]APIKey, APIKeyPagination) {
+	total := int64(len(keys))
+	if pageSize <= 0 {
+		return keys, APIKeyPagination{Page: 1, PageSize: int(total), Total: total, TotalPages: totalPages(total, int(total))}
+	}
+	if page < 1 {
+		page = 1
+	}
+	start := (page - 1) * pageSize
+	if start > len(keys) {
+		start = len(keys)
+	}
+	end := start + pageSize
+	if end > len(keys) {
+		end = len(keys)
+	}
+	return keys[start:end], APIKeyPagination{Page: page, PageSize: pageSize, Total: total, TotalPages: totalPages(total, pageSize)}
+}
+
 func (s *GormStore) GetAPIKey(id string) (APIKey, bool) {
 	var key APIKey
 	if err := s.criticalReadDatabase().First(&key, "id = ?", id).Error; err != nil {
@@ -513,6 +633,16 @@ func (s *GormStore) GetAPIKey(id string) (APIKey, bool) {
 	}
 	hydrateAPIKey(&key)
 	return publicKey(key), true
+}
+
+func applyAPIKeyExpiryPatch(key *APIKey, patch APIKey) {
+	if patch.ClearExpiresAt {
+		key.ExpiresAt = nil
+		return
+	}
+	if patch.ExpiresAt != nil {
+		key.ExpiresAt = patch.ExpiresAt
+	}
 }
 
 func (s *GormStore) UpdateAPIKey(id string, patch APIKey) (APIKey, error) {
@@ -575,9 +705,7 @@ func (s *GormStore) UpdateAPIKey(id string, patch APIKey) (APIKey, error) {
 		if patch.TokenLimitSet || patch.TokenLimitTPM != nil {
 			key.TokenLimitTPM = patch.TokenLimitTPM
 		}
-		if patch.ExpiresAt != nil {
-			key.ExpiresAt = patch.ExpiresAt
-		}
+		applyAPIKeyExpiryPatch(&key, patch)
 		return tx.Omit("LastUsedAt").Save(&key).Error
 	})
 	if err != nil {

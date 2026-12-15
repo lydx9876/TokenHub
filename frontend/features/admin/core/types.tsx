@@ -1356,7 +1356,7 @@ export type TopSearchItem = {
   keywords: string;
 };
 
-export type FieldType = "text" | "number" | "password" | "textarea" | "select" | "multi-select" | "tag-select" | "tags" | "boolean";
+export type FieldType = "text" | "number" | "password" | "textarea" | "select" | "multi-select" | "tag-select" | "tags" | "boolean" | "datetime-local";
 
 export type FieldConfig = {
   key: string;
@@ -1418,6 +1418,11 @@ export type UserImportResult = {
   updated?: number;
   skipped?: number;
   errors?: string[];
+};
+
+export type APIKeyListPage = {
+  data: APIKey[];
+  pagination: RequestLogPagination;
 };
 
 export type AppData = {

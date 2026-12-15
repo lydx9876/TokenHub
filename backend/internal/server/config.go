@@ -36,14 +36,22 @@ type Config struct {
 	// scheduler refreshes the public provider catalog from the upstream URL.
 	// Zero disables the scheduled sync; the bundled catalog still serves reads.
 	ProviderCatalogSyncIntervalSeconds int
-	PluginDir                          string
-	PluginMarketplaceURL               string
-	SecretKey                          string
-	TrustedProxyCIDRs                  []string
-	CORSAllowedOrigins                 []string
-	SeedDemo                           bool
-	ResourceFailureThreshold           int
-	ResourceCooldownSeconds            int
+	// APIKeyExpirySweepEnabled periodically disables keys whose expires_at has
+	// passed, so lists, audits, and the console stop showing them as active.
+	// Off by default in code so tests stay deterministic; the deployment
+	// templates turn it on.
+	APIKeyExpirySweepEnabled bool
+	// APIKeyExpirySweepIntervalSeconds paces the sweep. Zero or negative
+	// disables it even when the feature flag is on.
+	APIKeyExpirySweepIntervalSeconds int
+	PluginDir                        string
+	PluginMarketplaceURL             string
+	SecretKey                        string
+	TrustedProxyCIDRs                []string
+	CORSAllowedOrigins               []string
+	SeedDemo                         bool
+	ResourceFailureThreshold         int
+	ResourceCooldownSeconds          int
 	// ResourceCooldownMaxSeconds caps the exponential backoff applied to repeated
 	// half-open recovery failures, so a permanently broken resource is retried on a
 	// widening interval instead of once per base cooldown forever.
@@ -159,6 +167,8 @@ func ConfigFromEnv() Config {
 		ProviderCatalogFile:                getenv("TOKENHUB_PROVIDER_CATALOG_FILE", defaultProviderCatalogFile()),
 		ProviderCatalogUpstreamURL:         strings.TrimSpace(getenvOptional("TOKENHUB_PROVIDER_CATALOG_UPSTREAM_URL", providerCatalogUpstreamURL)),
 		ProviderCatalogSyncIntervalSeconds: getenvNonNegativeInt("TOKENHUB_PROVIDER_CATALOG_SYNC_INTERVAL_SECONDS", defaultProviderCatalogSyncIntervalSeconds),
+		APIKeyExpirySweepEnabled:           getenvBool("TOKENHUB_API_KEY_EXPIRY_SWEEP_ENABLED", false),
+		APIKeyExpirySweepIntervalSeconds:   getenvNonNegativeInt("TOKENHUB_API_KEY_EXPIRY_SWEEP_INTERVAL_SECONDS", defaultAPIKeyExpirySweepIntervalSeconds),
 		PluginDir:                          getenv("TOKENHUB_PLUGIN_DIR", defaultPluginDir()),
 		PluginMarketplaceURL:               getenv("TOKENHUB_PLUGIN_MARKETPLACE_URL", ""),
 		SecretKey:                          getenv("TOKENHUB_SECRET_KEY", "dev_tokenhub_secret_key"),

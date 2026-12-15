@@ -11,6 +11,25 @@ import (
 	"time"
 )
 
+type nullableTimePatch struct {
+	Set   bool
+	Value *time.Time
+}
+
+func (value *nullableTimePatch) UnmarshalJSON(data []byte) error {
+	value.Set = true
+	if string(data) == "null" {
+		value.Value = nil
+		return nil
+	}
+	var decoded time.Time
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	value.Value = &decoded
+	return nil
+}
+
 type nullableInt64Patch struct {
 	Set   bool
 	Value *int64
@@ -1020,7 +1039,73 @@ func (s *Server) handleAdminAPIKeysGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": s.filterAPIKeysForUser(user, s.store.ListAPIKeys())})
+	query, paged, err := apiKeyQueryFromRequest(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if isPlatformAdminRole(normalizeAdminRole(user.Role)) {
+		page, err := s.store.QueryAPIKeys(query)
+		if err != nil {
+			writeError(w, r, NewHTTPError(http.StatusInternalServerError, "api_key_query_failed", "Failed to list API keys"))
+			return
+		}
+		payload := map[string]any{"data": page.Data}
+		if paged {
+			payload["pagination"] = page.Pagination
+		}
+		writeJSON(w, http.StatusOK, payload)
+		return
+	}
+	// Scoped users only see keys in their projects and teams, so scope first
+	// and paginate the scoped slice rather than paging the whole table.
+	pageNumber, pageSize := query.Page, query.PageSize
+	query.Page, query.PageSize = 0, 0
+	page, err := s.store.QueryAPIKeys(query)
+	if err != nil {
+		writeError(w, r, NewHTTPError(http.StatusInternalServerError, "api_key_query_failed", "Failed to list API keys"))
+		return
+	}
+	keys := s.filterAPIKeysForUser(user, page.Data)
+	payload := map[string]any{"data": keys}
+	if paged {
+		keys, pagination := paginateAPIKeys(keys, pageNumber, pageSize)
+		payload["data"] = keys
+		payload["pagination"] = pagination
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func apiKeyQueryFromRequest(r *http.Request) (APIKeyQuery, bool, error) {
+	params := r.URL.Query()
+	status := strings.ToLower(strings.TrimSpace(params.Get("status")))
+	if status == "all" {
+		status = ""
+	}
+	if status != "" && status != StatusActive && status != StatusDisabled {
+		return APIKeyQuery{}, false, NewHTTPError(http.StatusBadRequest, "invalid_status", "status must be all, active, or disabled")
+	}
+	page, err := positiveRequestLogQueryInt(params.Get("page"), 1)
+	if err != nil {
+		return APIKeyQuery{}, false, err
+	}
+	pageSize, err := positiveRequestLogQueryInt(params.Get("page_size"), 0)
+	if err != nil {
+		return APIKeyQuery{}, false, err
+	}
+	if pageSize > maxAPIKeyPageSize {
+		pageSize = maxAPIKeyPageSize
+	}
+	paged := strings.TrimSpace(params.Get("page")) != "" || strings.TrimSpace(params.Get("page_size")) != ""
+	if paged && pageSize == 0 {
+		pageSize = defaultAPIKeyPageSize
+	}
+	return APIKeyQuery{
+		Status:   status,
+		Keyword:  strings.TrimSpace(params.Get("q")),
+		Page:     page,
+		PageSize: pageSize,
+	}, paged, nil
 }
 
 func (s *Server) handleAdminAPIKeysPost(w http.ResponseWriter, r *http.Request) {
@@ -1271,7 +1356,7 @@ func (s *Server) serveAdminAPIKeyPatch(w http.ResponseWriter, r *http.Request, u
 		RateLimitRPM    nullableInt64Patch `json:"rate_limit_rpm"`
 		TokenLimitTPM   nullableInt64Patch `json:"token_limit_tpm"`
 		Status          string             `json:"status"`
-		ExpiresAt       *time.Time         `json:"expires_at"`
+		ExpiresAt       nullableTimePatch  `json:"expires_at"`
 	}
 	if err := s.decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
@@ -1289,7 +1374,8 @@ func (s *Server) serveAdminAPIKeyPatch(w http.ResponseWriter, r *http.Request, u
 		TokenLimitTPM:   req.TokenLimitTPM.Value,
 		TokenLimitSet:   req.TokenLimitTPM.Set,
 		Status:          req.Status,
-		ExpiresAt:       req.ExpiresAt,
+		ExpiresAt:       req.ExpiresAt.Value,
+		ClearExpiresAt:  req.ExpiresAt.Set && req.ExpiresAt.Value == nil,
 	}
 	if req.Limits != nil {
 		patch.Limits = *req.Limits

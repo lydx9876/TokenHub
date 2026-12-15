@@ -410,6 +410,8 @@ Options: `--rebuild`, `--reset` to drop the local database, `--backend-port N`, 
 | `TOKENHUB_PROVIDER_CATALOG_FILE` | `/opt/tokenhub/current/catalog/provider-catalog.json` | Provider templates and candidate-model catalog file in managed deployments |
 | `TOKENHUB_PROVIDER_CATALOG_UPSTREAM_URL` | `https://raw.githubusercontent.com/ThinkInAIXYZ/PublicProviderConf/dev/dist/all.json` | Public catalog fetched by explicit syncs and the daily background refresh; leave empty to serve only the bundled catalog |
 | `TOKENHUB_PROVIDER_CATALOG_SYNC_INTERVAL_SECONDS` | `86400` | Seconds between scheduled public-catalog syncs; `0` disables the scheduler |
+| `TOKENHUB_API_KEY_EXPIRY_SWEEP_ENABLED` | `false` | Disable API keys automatically once `expires_at` passes. The Compose and `start.sh` templates enable it; the code default stays off so tests are deterministic |
+| `TOKENHUB_API_KEY_EXPIRY_SWEEP_INTERVAL_SECONDS` | `300` | Seconds between automatic expiry sweeps; `0` disables the sweep even when the flag is on |
 | `TOKENHUB_PLUGIN_DIR` | `/app/plugins` | Persistent plugin package directory scanned at startup and reloaded after plugin lifecycle operations; multi-instance deployments must coordinate the same package version across replicas |
 | `TOKENHUB_PLUGIN_MARKETPLACE_URL` | empty | HTTPS plugin-marketplace index URL used by the admin console to browse plugin listings; online indexes are discovery-only until verified |
 | `TOKENHUB_SEED_DEMO` | `false` | Whether to seed demo data |

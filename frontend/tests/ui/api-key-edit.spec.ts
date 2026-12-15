@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { APIKey } from "../../features/admin/core/types";
 import { capture, expect, test } from "./harness";
 import { model, project, user } from "./fixtures/shell";
-import type { MockAPI } from "./network";
+import { type MockAPI, allowAPIKeyListQuery } from "./network";
 
 const original: APIKey = {
   id: "key_ui_edit", name: "UI Editable Key", project_id: project.id, owner_user_id: user.id, group: "test",
@@ -12,8 +12,12 @@ const original: APIKey = {
 const expectedPatch = {
   name: original.name, group: "test", owner_user_id: user.id, status: "active", model_access_mode: "restricted",
   allowed_models: ["ui-review-model", "replacement-model"], ip_allowlist: [], rate_limit_rpm: null, token_limit_tpm: null,
+  expires_at: null as string | null,
   limits: { daily_requests: 0, monthly_requests: 0, daily_tokens: 2000, monthly_tokens: 0, daily_cost_usd: 0, monthly_cost_usd: 0, max_concurrency: 2 },
 };
+const uneditedPatch = { ...expectedPatch, allowed_models: original.allowed_models, limits: { ...expectedPatch.limits, daily_tokens: 1000 } };
+const expiryLocal = "2027-01-31T18:30";
+const expiryInstant = new Date(expiryLocal).toISOString();
 
 function setup(api: MockAPI, options: { key?: APIKey; patch?: typeof expectedPatch; fail?: boolean } = {}) {
   const key = structuredClone(options.key ?? original);
@@ -22,7 +26,7 @@ function setup(api: MockAPI, options: { key?: APIKey; patch?: typeof expectedPat
     projects: [project], models: [model, { ...model, id: "mdl_replacement", name: "replacement-model" }],
     providers: [], provider_resources: [], alerts: [],
   });
-  api.define("GET", "/api/admin/api-keys", () => ({ json: { data: [structuredClone(key)] } }));
+  api.define("GET", "/api/admin/api-keys", () => ({ json: { data: [structuredClone(key)] } }), allowAPIKeyListQuery);
   api.respond("GET", "/api/admin/users", { data: [user] });
   api.respond("GET", "/api/admin/resources/teams", { data: [] });
   api.respond("GET", "/api/admin/resources/project-members", { data: [] });
@@ -97,6 +101,34 @@ test("api-key-edit restores project inheritance explicitly", async ({ page, api 
   await row.getByRole("button", { name: "编辑", exact: true }).click();
   await expect(modal.getByRole("combobox", { name: /模型访问模式/ })).toHaveValue("inherit");
   expect(api.calls.filter(call => call.method !== "GET")).toHaveLength(1);
+});
+
+test("api-key-edit saves an expiry instant and reopens it in local time", async ({ page, api }, testInfo) => {
+  setup(api, { patch: { ...uneditedPatch, expires_at: expiryInstant } });
+  const { row, modal } = await openEditor(page);
+  await modal.getByLabel(/到期时间/).fill(expiryLocal);
+  await modal.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(modal.getByLabel(/到期时间/)).toHaveValue(expiryLocal);
+  await capture(page, testInfo, modal, "key-edit-expiry", "编辑 Key：设置到期时间，保存后按本地时间回显", "viewport");
+  await modal.getByRole("button", { name: "取消", exact: true }).click();
+  expect(api.calls.filter(call => call.method !== "GET")).toEqual([
+    expect.objectContaining({ method: "PATCH", path: `/api/admin/api-keys/${original.id}`, body: { ...uneditedPatch, expires_at: expiryInstant } }),
+  ]);
+});
+
+test("api-key-edit clears an expiry when the field is emptied", async ({ page, api }) => {
+  setup(api, { key: { ...original, expires_at: expiryInstant }, patch: uneditedPatch });
+  const { row, modal } = await openEditor(page);
+  await expect(modal.getByLabel(/到期时间/)).toHaveValue(expiryLocal);
+  await modal.getByLabel(/到期时间/).fill("");
+  await modal.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(row).toContainText("永不过期");
+  expect(api.calls.filter(call => call.method !== "GET")).toEqual([
+    expect.objectContaining({ method: "PATCH", path: `/api/admin/api-keys/${original.id}`, body: uneditedPatch }),
+  ]);
 });
 
 test("api-key-edit failed save preserves the draft and existing key", async ({ page, api }, testInfo) => {

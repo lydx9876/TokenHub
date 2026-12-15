@@ -410,6 +410,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_PROVIDER_CATALOG_FILE` | `/opt/tokenhub/current/catalog/provider-catalog.json` | 管理対象デプロイの Provider テンプレートと候補モデルのカタログファイル |
 | `TOKENHUB_PROVIDER_CATALOG_UPSTREAM_URL` | `https://raw.githubusercontent.com/ThinkInAIXYZ/PublicProviderConf/dev/dist/all.json` | 明示的同期と毎日のバックグラウンド更新で使う公開カタログ。空にすると同梱カタログのみを使用 |
 | `TOKENHUB_PROVIDER_CATALOG_SYNC_INTERVAL_SECONDS` | `86400` | 定期公開カタログ同期の間隔（秒）。`0` でスケジューラーを無効化 |
+| `TOKENHUB_API_KEY_EXPIRY_SWEEP_ENABLED` | `false` | `expires_at` を過ぎた API Key を自動的に無効化します。Compose と `start.sh` のテンプレートでは有効、コードの既定値はテストの決定性のため無効です |
+| `TOKENHUB_API_KEY_EXPIRY_SWEEP_INTERVAL_SECONDS` | `300` | 自動期限切れスイープの間隔（秒）。`0` で有効時でもスイープを停止 |
 | `TOKENHUB_PLUGIN_DIR` | `/app/plugins` | 起動時にスキャンされ、プラグインのライフサイクル操作後にホットリロードされる永続的なパッケージディレクトリ。複数インスタンス構成では全レプリカで同じプラグインバージョンを調整する必要があります |
 | `TOKENHUB_PLUGIN_MARKETPLACE_URL` | 空 | 管理画面がプラグイン一覧を閲覧するための HTTPS プラグイン市場インデックス URL（オンライン索引は検証まで探索専用） |
 | `TOKENHUB_SEED_DEMO` | `false` | デモデータを投入するか |

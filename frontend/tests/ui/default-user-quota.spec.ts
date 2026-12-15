@@ -1,11 +1,12 @@
 import type { AdminResource, AdminUser } from "../../features/admin/core/types";
 import { test, expect, capture } from "./harness";
+import { allowAPIKeyListQuery } from "./network";
 import { user } from "./fixtures/shell";
 
 for (const scenario of ["save", "failed-save"] as const) {
   test(`quota default-user-${scenario}`, async ({ page, api }, testInfo) => {
     let policies: AdminResource[] = [];
-    api.respond("GET", "/api/admin/api-keys", { data: [] });
+    api.respond("GET", "/api/admin/api-keys", { data: [] }, allowAPIKeyListQuery);
     api.respond("GET", "/api/admin/users", { data: [user] });
     api.respond("GET", "/api/admin/resources/teams", { data: [] });
     api.define("GET", "/api/admin/resources/quota-policies", () => ({ json: { data: policies } }));
@@ -73,7 +74,7 @@ test.describe("quota default-user permissions", () => {
   test.use({ sessionUser: teamLeader });
 
   test("quota default-user-team-leader-target", async ({ page, api }, testInfo) => {
-    api.respond("GET", "/api/admin/api-keys", { data: [] });
+    api.respond("GET", "/api/admin/api-keys", { data: [] }, allowAPIKeyListQuery);
     api.respond("GET", "/api/admin/users", { data: [teamLeader, teamMember] });
     api.respond("GET", "/api/admin/resources/teams", { data: [{ id: "team_ui", name: "UI Review Team", status: "active" }] });
     api.respond("GET", "/api/admin/resources/quota-policies", { data: [] });

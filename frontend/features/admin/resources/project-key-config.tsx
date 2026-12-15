@@ -5,7 +5,8 @@ import { type AdminResource, type APIKey, type AppData, type FieldConfig, type P
 import { projectKeyDownloadFilename, projectKeyDownloadTemplates } from "../core/project-key-download-templates";
 import { apiKeyCanManage } from "../domain/api-key-management-authz";
 import { apiKeyOwnerSelectOptions, apiKeyOwnerUserID, costCenterLabel, costCenterSelectOptions, ownerUserLabel, projectMemberCanIssueLabel, projectMemberProjectSelectOptions, projectMemberRoleLabel, projectMemberRoleOptions, projectName, projectOwnerLabel, projectSelectOptions, projectTeamLabel, stringifyForm, stringifyValue, teamLabel, teamSelectOptions, truthyValue, userSelectOptions } from "../domain/entities";
-import { countWithUnit, formatTranslationTemplate, tx } from "../i18n/runtime";
+import { apiKeyExpiryState, isoToDateTimeLocal } from "../domain/api-key-expiry";
+import { countWithUnit, formatTranslationTemplate, languageLocale, tx } from "../i18n/runtime";
 import { openAPIKeyAccess } from "../shared/api-key-access";
 import { adminDelete, adminFetch, adminMutate, keyPatchPayload, projectQuotaSummary, readAdminError, updateAPIKeyStatus } from "./payloads";
 import { StatusPill } from "../shared/ui";
@@ -174,6 +175,7 @@ export function apiKeyConfig(): ResourceConfig<APIKey> {
       { key: "rate_limit_rpm", label: "RPM" },
       { key: "token_limit_tpm", label: "TPM" },
       { key: "limits.max_concurrency", label: "并发" },
+      { key: "expires_at", label: "有效期", render: (item) => apiKeyExpiryCell(item.expires_at) },
       { key: "status", label: "状态", render: (item) => <StatusPill status={item.status} /> },
     ],
     fields: [
@@ -209,6 +211,7 @@ export function apiKeyConfig(): ResourceConfig<APIKey> {
       { key: "monthly_cost_usd", label: "月成本 USD", type: "number" },
       { key: "max_concurrency", label: "最大并发", type: "number" },
       { key: "status", label: "状态", type: "select", options: ["active", "disabled", "revoked"], required: true },
+      { key: "expires_at", label: "到期时间", type: "datetime-local", help: "按本地时间选择；留空表示永不过期。" },
     ],
     list: (ctx) => ctx.keys,
     create: async () => undefined,
@@ -265,9 +268,19 @@ export function apiKeyConfig(): ResourceConfig<APIKey> {
       daily_cost_usd: String(item.limits?.daily_cost_usd ?? ""),
       monthly_cost_usd: String(item.limits?.monthly_cost_usd ?? ""),
       max_concurrency: String(item.limits?.max_concurrency ?? ""),
+      expires_at: isoToDateTimeLocal(item.expires_at),
       status: item.status,
     }),
   };
+}
+
+function apiKeyExpiryCell(value: string | undefined) {
+  const state = apiKeyExpiryState(value);
+  if (state === "none") return tx("永不过期");
+  const label = new Intl.DateTimeFormat(languageLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(value as string));
+  if (state === "expired") return <span>{label} <StatusPill status="expired" label="已过期" /></span>;
+  if (state === "expiring") return <span>{label} <StatusPill status="warning" label="即将过期" /></span>;
+  return label;
 }
 
 function modelAccessSummary(mode: string | undefined, allowed: string[] | undefined) {

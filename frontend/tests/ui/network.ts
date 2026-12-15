@@ -6,6 +6,13 @@ export type MockRequest = { method: string; path: string; query: URLSearchParams
 export type MockResponse = { status?: number; json: unknown };
 type Handler = (request: MockRequest) => MockResponse | Promise<MockResponse>;
 
+/** Allows the API key list pagination/filter parameters used by the console. */
+export const allowAPIKeyListQuery = (query: URLSearchParams) => {
+  for (const key of query.keys()) {
+    if (!["page", "page_size", "status", "q"].includes(key)) throw new Error(`Unexpected API key list query parameter: ${key}`);
+  }
+};
+
 export class MockAPI {
   readonly calls: MockRequest[] = [];
   readonly violations: string[] = [];
@@ -20,14 +27,14 @@ export class MockAPI {
       return handler(input);
     });
   }
-  respond(method: string, pathname: string, json: unknown) {
-    this.define(method, pathname, () => ({ json: structuredClone(json) }));
+  respond(method: string, pathname: string, json: unknown, validateQuery?: (query: URLSearchParams) => void) {
+    this.define(method, pathname, () => ({ json: structuredClone(json) }), validateQuery);
   }
-  replaceResponse(method: string, pathname: string, json: unknown) {
+  replaceResponse(method: string, pathname: string, json: unknown, validateQuery?: (query: URLSearchParams) => void) {
     const key = `${method} ${pathname}`;
     if (!this.handlers.has(key)) throw new Error(`Cannot replace undeclared UI fixture: ${key}`);
     this.handlers.delete(key);
-    this.respond(method, pathname, json);
+    this.respond(method, pathname, json, validateQuery);
   }
   replaceHandler(method: string, pathname: string, handler: Handler, validateQuery?: (query: URLSearchParams) => void) {
     const key = `${method} ${pathname}`;

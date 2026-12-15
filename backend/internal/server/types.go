@@ -143,6 +143,7 @@ type APIKey struct {
 	TokenLimitSet   bool              `json:"-" gorm:"-"`
 	Status          string            `json:"status"`
 	ExpiresAt       *time.Time        `json:"expires_at,omitempty"`
+	ClearExpiresAt  bool              `json:"-" gorm:"-"`
 	RotatedFromID   string            `json:"rotated_from_id,omitempty" gorm:"index"`
 	GraceUntil      *time.Time        `json:"grace_until,omitempty"`
 	CreatedAt       time.Time         `json:"created_at"`

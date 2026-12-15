@@ -236,7 +236,7 @@ export function FieldInput({
         data-lpignore={autoComplete === "off" || autoComplete === "new-password" ? "true" : undefined}
         name={inputName}
         value={value}
-        type={field.type === "number" ? "number" : field.type === "password" ? "password" : "text"}
+        type={field.type === "number" ? "number" : field.type === "password" ? "password" : field.type === "datetime-local" ? "datetime-local" : "text"}
         onChange={(event) => { clearCustomValidity(event); onChange(event.target.value); }}
         onInvalid={handleRequiredFieldInvalid}
         placeholder={tx(field.placeholder)}

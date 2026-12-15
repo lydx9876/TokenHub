@@ -57,6 +57,7 @@ describe("API key model access editing", () => {
       name: savedKey.name, group: "test", owner_user_id: admin.id, status: "active",
       model_access_mode: "restricted", allowed_models: ["current-model", "replacement-model"], ip_allowlist: [],
       rate_limit_rpm: null, token_limit_tpm: null,
+      expires_at: null,
       limits: { daily_requests: 0, monthly_requests: 0, daily_tokens: 2000, monthly_tokens: 0, daily_cost_usd: 0, monthly_cost_usd: 0, max_concurrency: 2 },
     });
   });

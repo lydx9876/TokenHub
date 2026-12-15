@@ -42,6 +42,7 @@ export function CrudView<T>({
   onAction,
   onProjectOpen,
   onToolbarAction,
+  keyStatusFilter,
   currentUser = null,
 }: {
   config: ResourceConfig<T>;
@@ -63,6 +64,7 @@ export function CrudView<T>({
   onAction: (action: ResourceAction<T>, item: T) => void;
   onProjectOpen?: (project: Project) => void;
   onToolbarAction: (action: ToolbarAction) => void;
+  keyStatusFilter?: { value: string; onChange: (value: string) => void };
   currentUser?: AdminUser | null;
 }) {
   const [selectedTeamID, setSelectedTeamID] = useState("");
@@ -129,6 +131,18 @@ export function CrudView<T>({
         />
       ) : null}
       <div className="table-toolbar">
+        {config.view === "api-keys" && keyStatusFilter ? (
+          <select
+            className="table-status-filter"
+            aria-label={tx("按状态筛选")}
+            value={keyStatusFilter.value}
+            onChange={(event) => keyStatusFilter.onChange(event.target.value)}
+          >
+            <option value="all">{tx("全部状态")}</option>
+            <option value="active">{tx("启用")}</option>
+            <option value="disabled">{tx("禁用")}</option>
+          </select>
+        ) : null}
         <div className="search-box">
           <Search size={16} />
           <input value={query} onChange={(event) => onQuery(event.target.value)} placeholder={tx("搜索名称、ID、状态")} />

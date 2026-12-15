@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { emptyData } from "../domain/catalog";
@@ -45,7 +45,9 @@ describe("APIKeyWizardModal", () => {
     await user.click(screen.getByRole("button", { name: "下一步" }));
     await user.click(screen.getByRole("button", { name: "下一步" }));
     await user.type(screen.getByRole("spinbutton", { name: /每分钟请求数/ }), "60");
+    fireEvent.change(screen.getByLabelText(/到期时间/), { target: { value: "2027-01-31T18:30" } });
     await user.click(screen.getByRole("button", { name: "下一步" }));
+    expect(screen.getByText("2027年1月31日 18:30")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "生成 Key" }));
 
     expect(onCreate).toHaveBeenCalledTimes(1);
@@ -55,6 +57,7 @@ describe("APIKeyWizardModal", () => {
       name: "quality-smoke-key",
       group: "ci",
       rate_limit_rpm: "60",
+      expires_at: "2027-01-31T18:30",
       model_access_mode: "inherit",
       allowed_models: "",
       status: "active",

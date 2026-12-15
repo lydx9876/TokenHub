@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { APIKey, APIKeyUsageResponse } from "../../features/admin/core/types";
 import { test, expect, capture } from "./harness";
 import { fixedTime, model, project, user } from "./fixtures/shell";
-import type { MockAPI } from "./network";
+import { type MockAPI, allowAPIKeyListQuery } from "./network";
 
 const original: APIKey = { id: "key_ui_access", name: "UI Setup Key", project_id: project.id, owner_user_id: user.id, status: "active", allowed_models: [], model_access_mode: "inherit", key_prefix: "sk_ui", key_suffix: "5678" };
 const usageKey: APIKey = { ...original, id: "key_review_a", name: "UI Usage Key", key_suffix: "aaaa" };
@@ -28,7 +28,7 @@ function setup(api: MockAPI, options: { failRotation?: boolean; loading?: Promis
     secret: newSecret,
     ...options.createKey,
   };
-  api.define("GET", "/api/admin/api-keys", () => ({ json: { data: structuredClone(keys) } }));
+  api.define("GET", "/api/admin/api-keys", () => ({ json: { data: structuredClone(keys) } }), allowAPIKeyListQuery);
   api.respond("GET", "/api/admin/users", { data: [user] });
   api.respond("GET", "/api/admin/resources/teams", { data: [] });
   api.respond("GET", "/api/admin/resources/project-members", { data: [] });

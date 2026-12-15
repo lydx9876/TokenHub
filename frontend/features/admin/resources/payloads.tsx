@@ -1,4 +1,5 @@
 import { retrievalSettings, validEmbeddingSpaces } from "../domain/retrieval-settings";
+import { dateTimeLocalToISO } from "../domain/api-key-expiry";
 import { rerankOptions } from "../domain/provider-rerank-options";
 import { embeddingOptions } from "../domain/provider-embedding-options";
 import { providerBlockedAddressMessage } from "./provider-network-errors";
@@ -607,6 +608,7 @@ export function keyCreatePayload(values: Record<string, string>) {
     model_access_mode: values.model_access_mode || "inherit",
     allowed_models: splitList(values.allowed_models),
     ip_allowlist: splitList(values.ip_allowlist),
+    expires_at: dateTimeLocalToISO(values.expires_at),
     rate_limit_rpm: minuteLimitValue(values.rate_limit_rpm, false),
     token_limit_tpm: minuteLimitValue(values.token_limit_tpm, false),
     limits: keyLimits(values),
@@ -622,6 +624,7 @@ export function keyPatchPayload(values: Record<string, string>) {
     status: values.status || "active",
     allowed_models: splitList(values.allowed_models),
     ip_allowlist: splitList(values.ip_allowlist),
+    expires_at: dateTimeLocalToISO(values.expires_at) ?? null,
     rate_limit_rpm: minuteLimitValue(values.rate_limit_rpm, true),
     token_limit_tpm: minuteLimitValue(values.token_limit_tpm, true),
     limits: keyLimits(values),

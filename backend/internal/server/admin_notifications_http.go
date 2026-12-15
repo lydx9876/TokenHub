@@ -872,6 +872,7 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 			Limits:          quotaLimitsFromPayload(payload["limits"]),
 			RateLimitRPM:    optionalInt64Value(payload, "rate_limit_rpm"),
 			TokenLimitTPM:   optionalInt64Value(payload, "token_limit_tpm"),
+			ExpiresAt:       optionalTimeValue(payload, "expires_at"),
 			Status:          StatusActive,
 			Metadata: map[string]string{
 				"created_by":      request.RequesterID,
@@ -1173,4 +1174,16 @@ func optionalInt64Payload(payload map[string]any, key string) (*int64, bool) {
 	}
 	value := int64Field(payload, key)
 	return &value, true
+}
+
+func optionalTimeValue(payload map[string]any, key string) *time.Time {
+	raw, ok := payload[key].(string)
+	if !ok || raw == "" {
+		return nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return nil
+	}
+	return &parsed
 }

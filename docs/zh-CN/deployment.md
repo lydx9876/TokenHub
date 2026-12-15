@@ -410,6 +410,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_PROVIDER_CATALOG_FILE` | `/opt/tokenhub/current/catalog/provider-catalog.json` | 托管部署中的 Provider 模板与候选模型目录文件 |
 | `TOKENHUB_PROVIDER_CATALOG_UPSTREAM_URL` | `https://raw.githubusercontent.com/ThinkInAIXYZ/PublicProviderConf/dev/dist/all.json` | 显式同步与每日后台刷新使用的公共目录；留空则只使用内置目录 |
 | `TOKENHUB_PROVIDER_CATALOG_SYNC_INTERVAL_SECONDS` | `86400` | 定时公共目录同步的间隔秒数；`0` 表示禁用定时器 |
+| `TOKENHUB_API_KEY_EXPIRY_SWEEP_ENABLED` | `false` | API Key 的 `expires_at` 到期后自动将其禁用。Compose 与 `start.sh` 模板默认开启；代码默认关闭以保持测试确定性 |
+| `TOKENHUB_API_KEY_EXPIRY_SWEEP_INTERVAL_SECONDS` | `300` | 自动过期扫描的间隔秒数；`0` 即使已启用也会停止扫描 |
 | `TOKENHUB_PLUGIN_DIR` | `/app/plugins` | 持久化插件包目录，后端启动时扫描，并在插件生命周期操作后热加载；多实例部署必须协调所有副本使用相同插件版本 |
 | `TOKENHUB_PLUGIN_MARKETPLACE_URL` | 空 | HTTPS 插件市场索引 URL，供管理后台浏览插件列表；在线索引在完成验证前仅用于发现 |
 | `TOKENHUB_SEED_DEMO` | `false` | 是否写入演示数据 |

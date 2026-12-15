@@ -659,6 +659,14 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			return err
 		}
 	}
+	if s.apiKeyExpiryCancel != nil {
+		s.apiKeyExpiryCancel()
+		select {
+		case <-s.apiKeyExpiryDone:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	s.imageWorkerStop.Do(func() {
 		s.imageCancel()
 	})

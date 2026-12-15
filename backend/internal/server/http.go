@@ -70,6 +70,8 @@ type Server struct {
 	imageWorkerGroup                 sync.WaitGroup
 	imageAccountMu                   sync.Mutex
 	imageAccountSlots                map[string]chan struct{}
+	apiKeyExpiryCancel               context.CancelFunc
+	apiKeyExpiryDone                 chan struct{}
 	responseContext                  context.Context
 	responseCancel                   context.CancelFunc
 	responseWorkerStart              sync.Once
@@ -294,6 +296,9 @@ func newWithConfig(store Store, config Config, dependencies ApplicationDependenc
 	// instance's start, and the periodic sweep keeps recovering orphans for
 	// the lifetime of the server.
 	s.startImageJobRecovery()
+	if config.APIKeyExpirySweepEnabled && config.APIKeyExpirySweepIntervalSeconds > 0 {
+		s.startAPIKeyExpirySweep(time.Duration(config.APIKeyExpirySweepIntervalSeconds) * time.Second)
+	}
 	if gormStore, ok := store.(*GormStore); ok {
 		s.stopHeartbeat = gormStore.StartInstanceHeartbeat(config.AppVersion)
 	}
