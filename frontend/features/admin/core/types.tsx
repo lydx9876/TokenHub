@@ -15,6 +15,12 @@ export type Summary = {
   total_tokens: number;
   estimated_cost_usd: number;
   errors: number;
+  latency?: {
+    average_ms: number;
+    p50_ms: number;
+    p95_ms: number;
+    p99_ms: number;
+  };
   usage_record_count?: number;
   api_key_count?: number;
   route_count?: number;

@@ -32,7 +32,7 @@ func TestOverviewBoundsAlertsAndOmitsModelDetails(t *testing.T) {
 	var payload struct {
 		Alerts  []AlertEvent
 		Models  json.RawMessage
-		Summary map[string]float64    `json:"summary"`
+		Summary map[string]any        `json:"summary"`
 		Status  OverviewSummaryStatus `json:"summary_status"`
 	}
 	if err := json.Unmarshal([]byte(response.Body), &payload); err != nil {
@@ -44,7 +44,7 @@ func TestOverviewBoundsAlertsAndOmitsModelDetails(t *testing.T) {
 	if len(payload.Models) > 0 || strings.Contains(response.Body, "private-model-details") {
 		t.Fatal("overview loaded model details")
 	}
-	if payload.Summary["model_count"] != 1 || payload.Status.State != "ready" {
+	if payload.Summary["model_count"] != float64(1) || payload.Status.State != "ready" {
 		t.Fatalf("payload=%+v", payload)
 	}
 }

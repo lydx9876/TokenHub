@@ -71,7 +71,9 @@ func (s *Server) overviewSummaryForUser(ctx context.Context, user AdminUser) (ma
 	if entry.status.State == "preparing" {
 		return nil, entry.status
 	}
-	return usageSummaryPayload(entry.summary), entry.status
+	payload := usageSummaryPayload(entry.summary)
+	payload["latency"] = entry.summary.Latency
+	return payload, entry.status
 }
 
 func (c *overviewSummaryCache) get(ctx context.Context, key string, load func(context.Context) (overviewSummaryEntry, error)) (overviewSummaryEntry, error) {

@@ -38,7 +38,15 @@ func (s *GormStore) queryOverviewSummarySnapshot(ctx context.Context, query Usag
 	}
 	if s.dbDriver == "sqlite" && progress.useRaw {
 		summary, err := s.querySQLiteOverviewRawSummary(ctx, query)
-		return summary, progress, err
+		if err != nil {
+			return UsageSummary{}, progress, err
+		}
+		latency, err := s.overviewLatencySummary(ctx, query.RequestLogs)
+		if err != nil {
+			return UsageSummary{}, progress, err
+		}
+		summary.Latency = latency
+		return summary, progress, nil
 	}
 	var result UsageSummary
 	for _, source := range []struct {
@@ -84,6 +92,11 @@ func (s *GormStore) queryOverviewSummarySnapshot(ctx context.Context, query Usag
 		result.EstimatedCostUSD += part.EstimatedCostUSD
 		result.Errors += part.Errors
 	}
+	latency, err := s.overviewLatencySummary(ctx, query.RequestLogs)
+	if err != nil {
+		return UsageSummary{}, progress, err
+	}
+	result.Latency = latency
 	return result, progress, nil
 }
 
@@ -316,6 +329,82 @@ func (s *GormStore) querySQLiteOverviewRawSummary(ctx context.Context, query Usa
 	}
 	if amount.Total != nil {
 		summary.EstimatedCostUSD = *amount.Total
+	}
+	return summary, nil
+}
+
+// overviewLatencySummary computes exact latency aggregates over the same
+// request-log scope as the overview. The overview window is lifetime by
+// definition, so no created_at filters apply.
+func (s *GormStore) overviewLatencySummary(ctx context.Context, scope UsageSummaryScope) (LatencySummary, error) {
+	if !scope.CreatedAtFrom.IsZero() || !scope.CreatedAtBefore.IsZero() {
+		return LatencySummary{}, fmt.Errorf("overview latency requires a lifetime scope")
+	}
+	db, err := applyUsageSummaryScope(s.analyticsDB.WithContext(ctx).Model(&RequestLog{}), s.dbDriver, scope)
+	if err != nil {
+		return LatencySummary{}, err
+	}
+	if s.dbDriver == "postgres" {
+		var row struct {
+			Average float64
+			P50     int64
+			P95     int64
+			P99     int64
+		}
+		if err := db.Select(
+			"COALESCE(AVG(latency_ms), 0) AS average, " +
+				"COALESCE(percentile_disc(0.5) WITHIN GROUP (ORDER BY latency_ms), 0) AS p50, " +
+				"COALESCE(percentile_disc(0.95) WITHIN GROUP (ORDER BY latency_ms), 0) AS p95, " +
+				"COALESCE(percentile_disc(0.99) WITHIN GROUP (ORDER BY latency_ms), 0) AS p99",
+		).Scan(&row).Error; err != nil {
+			return LatencySummary{}, err
+		}
+		return LatencySummary{
+			AverageMS: int64(math.Round(row.Average)),
+			P50MS:     row.P50,
+			P95MS:     row.P95,
+			P99MS:     row.P99,
+		}, nil
+	}
+	// SQLite does not need a separate count or sort per percentile: one window
+	// pass ranks the rows, and the outer filter keeps the three nearest-rank
+	// rows. Integer arithmetic expresses ceil(percentile * total) in both
+	// SQLite and Postgres without depending on a math extension.
+	ranked := db.Select(
+		"latency_ms, " +
+			"ROW_NUMBER() OVER (ORDER BY latency_ms ASC, id ASC) AS latency_rank, " +
+			"COUNT(*) OVER () AS latency_total, " +
+			"AVG(latency_ms) OVER () AS latency_average",
+	)
+	var points []struct {
+		LatencyMS      int64
+		LatencyRank    int64
+		LatencyTotal   int64
+		LatencyAverage float64
+	}
+	if err := s.analyticsDB.WithContext(ctx).Table("(?) AS ranked", ranked).
+		Where("latency_rank IN ((latency_total * 50 + 99) / 100, (latency_total * 95 + 99) / 100, (latency_total * 99 + 99) / 100)").
+		Find(&points).Error; err != nil {
+		return LatencySummary{}, err
+	}
+	if len(points) == 0 {
+		return LatencySummary{}, nil
+	}
+	total := points[0].LatencyTotal
+	p50Rank := (total*50 + 99) / 100
+	p95Rank := (total*95 + 99) / 100
+	p99Rank := (total*99 + 99) / 100
+	summary := LatencySummary{AverageMS: int64(math.Round(points[0].LatencyAverage))}
+	for _, point := range points {
+		if point.LatencyRank == p50Rank {
+			summary.P50MS = point.LatencyMS
+		}
+		if point.LatencyRank == p95Rank {
+			summary.P95MS = point.LatencyMS
+		}
+		if point.LatencyRank == p99Rank {
+			summary.P99MS = point.LatencyMS
+		}
 	}
 	return summary, nil
 }

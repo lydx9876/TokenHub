@@ -23,6 +23,13 @@ type UsageSummaryQuery struct {
 	RequestLogs  UsageSummaryScope
 }
 
+type LatencySummary struct {
+	AverageMS int64 `json:"average_ms"`
+	P50MS     int64 `json:"p50_ms"`
+	P95MS     int64 `json:"p95_ms"`
+	P99MS     int64 `json:"p99_ms"`
+}
+
 type UsageSummary struct {
 	RequestCount      int64
 	UsageRecordCount  int64
@@ -34,6 +41,9 @@ type UsageSummary struct {
 	TotalTokens       int64
 	EstimatedCostUSD  float64
 	Errors            int64
+	// Latency is populated only by the lifetime overview projection; other
+	// usage summaries either have a user-selected window or do not need it.
+	Latency LatencySummary `gorm:"-"`
 }
 
 func (s *GormStore) QueryUsageSummary(ctx context.Context, query UsageSummaryQuery) (UsageSummary, error) {
